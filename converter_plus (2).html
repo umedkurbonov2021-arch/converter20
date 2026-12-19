@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Конвертер валют</title>
+<meta name="claude:search" content="Конвертер валют с несколькими валютами в списке, экранной клавиатурой и калькулятором (плюс, минус, умножить, разделить). Вводите сумму в одной строке, остальные пересчитываются. Можно добавлять валюты и править курсы. Похож на мобильные приложения-конвертеры.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Конвертер">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<style>
+:root{box-sizing:border-box}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{background:#d5dde3 repeating-linear-gradient(90deg,rgba(255,255,255,.18) 0 1px,rgba(0,0,0,.03) 1px 3px);color:#20262c;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;justify-content:center;user-select:none}
+.app{width:100%;max-width:480px;height:100%;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px)}
+header{display:flex;align-items:center;justify-content:center;padding:14px 0 10px;font-size:1.15rem;letter-spacing:.02em}
+.upd{background:#c2c2c2;text-align:center;font-size:.85rem;padding:7px}
+.upd a{color:inherit}
+.main{flex:1;overflow-y:auto;background:#b6cdd8}
+.row{display:flex;align-items:center;gap:8px;padding:10px 12px}
+.row.act{background:#3f464b;color:#fff}
+.flag{font-size:2rem;width:2.4rem;text-align:center}
+.sel{position:relative;width:5.6rem;font-size:1.5rem}
+.sel select{position:absolute;inset:0;width:100%;opacity:0;font-size:1rem}
+.val{flex:1;min-width:0;text-align:right;font-size:1.6rem;background:#dcdcdc;border:1px solid #bbb;border-radius:6px;padding:9px 10px;overflow:hidden;white-space:nowrap;cursor:pointer}
+.act .val{background:#8fc8dc;color:#10202a;border-color:#6fb0c8}
+.act .val::after{content:"";display:inline-block;width:2px;height:1.2em;background:#2a6a86;vertical-align:-.2em;margin-left:2px;animation:b 1s steps(1) infinite}
+@keyframes b{50%{opacity:0}}
+.del{border:0;background:none;color:inherit;opacity:.45;font-size:1.1rem;width:1.5rem}
+.cfg{display:block;width:calc(100% - 24px);margin:14px 12px;padding:14px;border:1px solid #9aa;background:rgba(255,255,255,.4);border-radius:10px;font:inherit;font-size:1.1rem;color:inherit}
+.sheet{background:#e6e8e6;border-radius:26px 26px 0 0;padding:6px 12px 10px}
+.handle{width:56px;height:5px;border-radius:3px;background:#999;margin:4px auto 12px;cursor:pointer}
+.pad{display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(4,56px);gap:8px}
+.pad button{border:0;border-radius:8px;background:linear-gradient(#bdbaa9,#a5a291);color:#1a1a1a;font-size:2rem;box-shadow:0 2px 0 #55524a;font-family:inherit}
+.pad button:active{filter:brightness(.9)}
+.pad .c{background:linear-gradient(#e9a19b,#d3827b);color:#fff;box-shadow:0 2px 0 #8a3b36}
+.pad .rf{background:linear-gradient(#b9c0d0,#98a1b8);box-shadow:0 2px 0 #4e566b}
+.ops{grid-row:3 / span 2;border-radius:8px;background:linear-gradient(#f8b574,#ef9a4d);box-shadow:0 2px 0 #a55a14;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
+.pad .ops button{background:none;box-shadow:none;color:#222;font-size:1.8rem;border-radius:0}
+nav{display:flex;background:#eceeed;padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px))}
+nav button{flex:1;border:0;background:none;font:inherit;font-size:.85rem;color:#555;padding:6px 0;border-radius:16px}
+nav button b{display:block;font-size:1.3rem;font-weight:400}
+nav button.on{background:#cde6f4;color:#1c5b7c}
+.rates{display:none;padding:12px;grid-template-columns:1fr 1fr 1fr;gap:10px}
+.rates label{font-size:.75rem;display:block;opacity:.8}
+.rates input{width:100%;font:inherit;padding:6px;border-radius:6px;border:1px solid #999;user-select:text}
+.hint{display:none;padding:12px 12px 0;font-size:.85rem}
+.rt .rates{display:grid}.rt .hint{display:block}.rt .list,.rt .sheet{display:none}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header>КОНВЕРТЕР ВАЛЮТ</header>
+  <div class="upd"><span id="upd">Курсы ориентировочные</span> · <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener">ExchangeRate-API</a></div>
+  <div class="main">
+    <div class="list" id="list"></div>
+    <p class="hint">Мой курс: единиц валюты за 1 USD. Можно задать свои значения.</p>
+    <div class="rates" id="rates"></div>
+  </div>
+  <div class="sheet">
+    <div class="handle" id="handle"></div>
+    <div class="pad" id="pad">
+      <button class="c" data-k="C">C</button><button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
+      <button class="rf" data-k="R" aria-label="Обновить курсы">⟳</button><button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>
+      <div class="ops"><button data-k="+">+</button><button data-k="-">−</button><button data-k="×">×</button><button data-k="÷">÷</button></div>
+      <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button>
+      <button data-k="0">0</button><button data-k=",">,</button><button data-k="B" aria-label="Стереть">⌫</button>
+    </div>
+  </div>
+  <nav><button class="on" id="t1"><b>⇄</b>Конвертер</button><button id="t2"><b>✎</b>Мой курс</button></nav>
+</div>
+<script>
+var RATES={USD:1,EUR:0.86,GBP:0.75,CHF:0.80,RUB:80,SEK:10.18,TJS:8.94,SAR:3.75,CNY:7.05,JPY:155,KZT:520,UAH:42,TRY:42.5,AED:3.6725,PLN:3.65,UZS:12100,KGS:87,BYN:3.0,INR:90,CAD:1.38};
+var codes=["RUB","SEK","TJS","USD","SAR"],act=1,buf="1";
+try{var sc=JSON.parse(localStorage.getItem("codes")||"null");if(sc&&sc.length>1)codes=sc}catch(e){}
+var $=function(i){return document.getElementById(i)};
+var names=null;try{names=new Intl.DisplayNames(["ru"],{type:"currency"})}catch(e){}
+function flag(c){var cc=c==="EUR"?"EU":c.slice(0,2);return String.fromCodePoint(127397+cc.charCodeAt(0),127397+cc.charCodeAt(1))}
+function group(s){return s.replace(/\B(?=(\d{3})+(?!\d))/g,"\u00a0")}
+function show(s){return s.replace(/\d+\.?\d*/g,function(n){var p=n.split(".");return group(p[0])+(n.indexOf(".")>=0?","+p[1]:"")})}
+function fmt(n){var d=n>=100?2:n>=1?3:6;return n.toLocaleString("ru-RU",{maximumFractionDigits:d})}
+function calc(s){
+  var m=s.match(/\d+\.?\d*|[+\-×÷]/g)||["0"];
+  if(/[+\-×÷]/.test(m[m.length-1])&&m.length>1)m.pop();
+  var nums=[parseFloat(m[0])],ops=[],i;
+  for(i=1;i<m.length;i+=2){var n=parseFloat(m[i+1]);
+    if(m[i]==="×")nums[nums.length-1]*=n;
+    else if(m[i]==="÷")nums[nums.length-1]=n?nums[nums.length-1]/n:0;
+    else{ops.push(m[i]);nums.push(n)}}
+  var r=nums[0];for(i=0;i<ops.length;i++)r=ops[i]==="+"?r+nums[i+1]:r-nums[i+1];
+  return isFinite(r)?r:0;
+}
+function render(){
+  var usd=calc(buf)/RATES[codes[act]],h="";
+  var opts=Object.keys(RATES).sort().map(function(k){var nm="";try{nm=names?" — "+names.of(k):""}catch(e){}return '<option value="'+k+'">'+k+nm+'</option>'}).join("");
+  codes.forEach(function(c,i){
+    h+='<div class="row'+(i===act?' act':'')+'" data-i="'+i+'"><span class="flag">'+flag(c)+'</span>'+
+     '<span class="sel"><b style="font-weight:500">'+c+' ▾</b><select data-i="'+i+'">'+opts.replace('value="'+c+'"','value="'+c+'" selected')+'</select></span>'+
+     '<div class="val">'+(i===act?show(buf):fmt(usd*RATES[c]))+'</div>'+
+     (codes.length>2?'<button class="del" data-d="'+i+'">✕</button>':'')+'</div>';
+  });
+  $("list").innerHTML=h+'<button class="cfg" id="cfg">Настроить валюты (+ добавить)</button>';
+  localStorage&&save();
+}
+function save(){try{localStorage.setItem("codes",JSON.stringify(codes))}catch(e){}}
+function setActive(i){
+  if(i===act)return;
+  var v=calc(buf)/RATES[codes[act]]*RATES[codes[i]];
+  act=i;buf=String(Math.round(v*100)/100);
+}
+function addCur(){
+  var free=Object.keys(RATES).sort().filter(function(k){return codes.indexOf(k)<0});
+  if(free.length&&codes.length<10){codes.push(free[0]);render()}
+}
+$("list").addEventListener("click",function(e){
+  var t=e.target;
+  if(t.id==="cfg"){addCur();return}
+  if(t.dataset.d!==undefined){var k=+t.dataset.d;codes.splice(k,1);if(act>=codes.length){act=codes.length-1;buf="0"}else if(k<act)act--;else if(k===act)buf="0";render();return}
+  if(t.tagName==="SELECT")return;
+  var r=t.closest(".row");if(r){setActive(+r.dataset.i);render()}
+});
+$("list").addEventListener("change",function(e){
+  if(e.target.tagName==="SELECT"){codes[+e.target.dataset.i]=e.target.value;render()}
+});
+function key(k){
+  var last=buf.slice(-1),isOp=/[+\-×÷]/.test(last);
+  if(k==="C")buf="0";
+  else if(k==="R"){refresh();return}
+  else if(k==="B")buf=buf.length>1?buf.slice(0,-1):"0";
+  else if(/[+\-×÷]/.test(k)){buf=isOp?buf.slice(0,-1)+k:buf+k}
+  else if(k===","){var tok=buf.split(/[+\-×÷]/).pop();if(isOp)buf+="0.";else if(tok.indexOf(".")<0)buf+="."}
+  else if(/^\d$/.test(k)&&buf.length<30){buf=/(^|[+\-×÷])0$/.test(buf)?buf.slice(0,-1)+k:buf+k}
+  render();
+}
+$("pad").addEventListener("click",function(e){var b=e.target.closest("button");if(b)key(b.dataset.k)});
+document.addEventListener("keydown",function(e){
+  if(e.target.tagName==="INPUT"||e.target.tagName==="SELECT")return;
+  if(/^[0-9.,+\-]$/.test(e.key))key(e.key);
+  else if(e.key==="*")key("×");else if(e.key==="/")key("÷");
+  else if(e.key==="Backspace")key("B");else if(e.key==="Escape")key("C");
+});
+$("handle").onclick=function(){var p=$("pad");p.style.display=p.style.display==="none"?"grid":"none"};
+function tab(r){$("app").className="app"+(r?" rt":"");$("t1").className=r?"":"on";$("t2").className=r?"on":""}
+$("t1").onclick=function(){tab(false)};$("t2").onclick=function(){tab(true)};
+function buildRates(){
+  $("rates").innerHTML=Object.keys(RATES).sort().map(function(c){return '<div><label>'+c+'</label><input type="number" step="any" min="0" data-c="'+c+'" value="'+RATES[c]+'"></div>'}).join("");
+}
+$("rates").addEventListener("input",function(e){var v=parseFloat(e.target.value);if(v>0){RATES[e.target.dataset.c]=v;render()}});
+function setUpd(t){$("upd").textContent=t?"Обновлено: "+new Date(t).toLocaleString("ru-RU",{day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"}):"Курсы ориентировочные"}
+try{var c=JSON.parse(localStorage.getItem("rates")||"null");if(c&&c.rates){Object.assign(RATES,c.rates);setUpd(c.t)}}catch(e){}
+function refresh(){
+  fetch("https://open.er-api.com/v6/latest/USD").then(function(r){return r.json()}).then(function(d){
+    if(!d||!d.rates)return;
+    Object.assign(RATES,d.rates);var t=Date.now();setUpd(t);
+    try{localStorage.setItem("rates",JSON.stringify({t:t,rates:d.rates}))}catch(e){}
+    buildRates();render();
+  }).catch(function(){});
+}
+buildRates();render();refresh();
+</script>
+</body>
+</html>
